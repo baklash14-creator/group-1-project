@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0a6fd0">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Smart Tech Asset Desk</title>
@@ -267,6 +272,7 @@ dialog::backdrop{background:rgba(6,13,23,.6)}
       <span id="sync" title="Where the data is saved">Database: connecting…</span>
       <button type="button" id="theme">Switch light / dark</button>
       <button type="button" class="lnk" id="reset">Reset sample data</button>
+      <button type="button" id="install" hidden>Install as desktop app</button>
       <button type="button" id="logout">Sign out</button>
     </div>
   </aside>
@@ -854,6 +860,12 @@ function startApp(){
   if(DB.settings.ejsAuto&&DB.settings.ejsLast!==iso(new Date()))sendReminder({auto:true});
 }
 $('#logout').onclick=logout;
+/* ---------- install as a desktop app ---------- */
+let installEv=null;
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;$('#install').hidden=false});
+window.addEventListener('appinstalled',()=>{installEv=null;$('#install').hidden=true;toast('Asset Desk was installed. Open it from your desktop or Start menu.')});
+$('#install').onclick=async()=>{if(!installEv)return;installEv.prompt();await installEv.userChoice;installEv=null;$('#install').hidden=true};
 $('#lgForm').onsubmit=async e=>{
   e.preventDefault();const msg=$('#lgMsg'),btn=$('#lgBtn');msg.textContent='';btn.disabled=true;btn.textContent='Signing in...';
   try{
