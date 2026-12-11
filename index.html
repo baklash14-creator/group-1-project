@@ -383,7 +383,10 @@ function seed(){
   return {assets,users,maint,log};
 }
 let DB;
-function load(){try{DB=JSON.parse(localStorage.getItem(KEY))}catch(e){DB=null}if(!DB||!DB.assets||!DB.log)DB=seed();if(!DB.settings)DB.settings={name:'',email:'',student:'',studentId:'',tests:{}};if(!DB.settings.tests)DB.settings.tests={};}
+/* Old sample sets had 23 or 73 assets. If the stored data is still that untouched sample, replace it with the 50-asset set. */
+const oldSample=a=>Array.isArray(a)&&(a.length===23||a.length===73)&&a[0]&&a[0].id==='AST-001'&&a[0].name==='Dell Latitude 5420';
+function upgradeSample(){if(oldSample(DB.assets)){const f=seed();DB.assets=f.assets;DB.users=f.users;DB.maint=f.maint;DB.log=f.log;return true}return false}
+function load(){try{DB=JSON.parse(localStorage.getItem(KEY))}catch(e){DB=null}if(!DB||!DB.assets||!DB.log)DB=seed();if(!DB.settings)DB.settings={name:'',email:'',student:'',studentId:'',tests:{}};if(!DB.settings.tests)DB.settings.tests={};upgradeSample();}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}pushRemote()}
 
 /* ---------- PostgreSQL database (Neon on Vercel) via /api/data ---------- */
@@ -407,6 +410,7 @@ async function loadRemote(){
     const d=await r.json();remoteReady=true;
     if(d.assets&&d.assets.length){
       DB.assets=d.assets;DB.users=d.users;DB.maint=d.maint;DB.log=d.log;lastSent=dataOnly();
+      if(upgradeSample()){lastSent='';pushRemote()}
       try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}
       render();setSync(true);
     }else{setSync(true);pushRemote()}
@@ -623,6 +627,7 @@ async function sendReminder(o){
   o=o||{};const s=DB.settings,say=m=>{if(!o.auto)toast(m)};
   if(!window.emailjs){say('The EmailJS library did not load. Check your internet connection and refresh.');return false}
   if(!ejsReady()){say('Enter the administrator email, and set the EmailJS IDs at the top of the code.');return false}
+  if(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test((s.email||'').trim())){say('The administrator email "'+(s.email||'')+'" is not a valid address. Enter one address like name@example.com (no spaces, commas or extra text).');return false}
   if(!o.test&&!alerts().length){say('No reminders are due, so no email was sent.');return false}
   try{
     await emailjs.send(EJS_SERVICE_ID,EJS_TEMPLATE_ID,mailParams(o.test),{publicKey:EJS_PUBLIC_KEY});
