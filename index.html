@@ -268,9 +268,9 @@ dialog::backdrop{background:rgba(6,13,23,.6)}
    Template ID : emailjs.com > Email Templates > your template
    Public key  : emailjs.com > Account > General > Public Key
    ===================================================================== */
-const EJS_SERVICE_ID='service_pjsszrc';
-const EJS_TEMPLATE_ID='template_9e2mz59';
-const EJS_PUBLIC_KEY='dpj0y70ppeVlqkq8J';
+const EJS_SERVICE_ID='service_pjsszrc'.trim();
+const EJS_TEMPLATE_ID='template_9e2mz59'.trim();
+const EJS_PUBLIC_KEY='dpj0y70ppeVlqkq8J'.trim();
 
 const KEY='stl_ams_v2';
 const CATS=['Desktop','Laptop','Printer','Network Device','Server','Monitor','Other'];
@@ -642,7 +642,13 @@ async function sendReminder(o){
     if(location.hash==='#email')render();
     return true;
   }catch(e){
-    toast('EmailJS could not send the email: '+esc((e&&(e.text||e.message))||'unknown error'));
+    const raw=(e&&(e.text||e.message))||'unknown error';
+    let hint='';
+    if(/no records found|not found|service|template/i.test(raw))hint=' Check that the Service ID ('+EJS_SERVICE_ID+'), Template ID ('+EJS_TEMPLATE_ID+') and Public Key all belong to the same EmailJS account, that the service is connected, and that the template is saved.';
+    else if(/public key|user_id|account/i.test(raw))hint=' Copy the Public Key (not the Private Key) from EmailJS > Account > General.';
+    else if(/recipient|to_email|address/i.test(raw))hint=' In the EmailJS template, set the To Email field to {{to_email}}.';
+    console.error('EmailJS error',e);
+    toast('EmailJS could not send the email: '+esc(raw)+esc(hint));
     return false;
   }
 }
