@@ -38,12 +38,15 @@
 *{box-sizing:border-box}
 body.locked .shell{display:none}
 #login{min-height:100vh;display:grid;place-items:center;padding:20px}
-#login[hidden]{display:none}
+#login[hidden],#login form[hidden],#fgStep2[hidden]{display:none}
+#fgStep2{display:grid;gap:14px}
 #login .card{width:min(100%,400px);display:grid;gap:14px}
 #login .brand-row{display:flex;align-items:center;gap:12px}
 #login .mk{width:44px;height:44px;border-radius:12px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800}
 #login label{display:grid;gap:6px;font-weight:600;font-size:13px}
-#lgMsg{color:var(--bad);font-size:13px;min-height:18px;margin:0}
+#lgMsg,#fgMsg{color:var(--bad);font-size:13px;min-height:18px;margin:0}
+#lgMsg.ok,#fgMsg.ok{color:var(--ok)}
+#login .lnk2{background:none;border:0;padding:0;color:var(--accent);font:600 13px var(--font-body);cursor:pointer;text-align:center;text-decoration:underline}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body)}
 h1,h2,h3{font-family:var(--font-display);letter-spacing:-.01em;text-wrap:balance;margin:0}
 a{color:inherit}
@@ -237,6 +240,19 @@ dialog::backdrop{background:rgba(6,13,23,.6)}
     <label>Password<input id="lgPass" name="password" type="password" autocomplete="current-password" required></label>
     <p id="lgMsg" role="alert"></p>
     <button class="btn" id="lgBtn" type="submit">Sign in</button>
+    <button class="lnk2" id="fgOpen" type="button">Forgot password?</button>
+  </form>
+  <form class="card" id="fgForm" hidden autocomplete="off">
+    <div><h2 style="font-size:20px">Reset password</h2><div class="muted small" id="fgInfo">We will email a 6-digit code to the recovery email address of the administrator.</div></div>
+    <button class="btn" id="fgSend" type="button">Send reset code</button>
+    <div id="fgStep2" hidden>
+      <label>6-digit code<input id="fgCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+      <label>New password (at least 6 characters)<input id="fgPass" type="password" autocomplete="new-password"></label>
+      <label>Repeat new password<input id="fgPass2" type="password" autocomplete="new-password"></label>
+      <button class="btn" id="fgSave" type="submit">Save new password</button>
+    </div>
+    <p id="fgMsg" role="alert"></p>
+    <button class="lnk2" id="fgBack" type="button">Back to sign in</button>
   </form>
 </div>
 
@@ -848,6 +864,35 @@ $('#lgForm').onsubmit=async e=>{
     $('#lgPass').value='';startApp();
   }catch(err){msg.textContent=err.message}
   finally{btn.disabled=false;btn.textContent='Sign in'}
+};
+/* ---------- forgot password ---------- */
+const showLogin=(forgot,note)=>{$('#lgForm').hidden=forgot;$('#fgForm').hidden=!forgot;
+  const m=$('#lgMsg');m.textContent=note||'';m.className=note?'ok':'';$('#fgMsg').textContent='';};
+async function postJson(url,obj){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Something went wrong. Please try again.');return d;
+}
+$('#fgOpen').onclick=()=>{showLogin(true);$('#fgStep2').hidden=true;$('#fgSend').hidden=false;$('#fgSend').textContent='Send reset code'};
+$('#fgBack').onclick=()=>showLogin(false);
+$('#fgSend').onclick=async()=>{
+  const m=$('#fgMsg'),b=$('#fgSend');m.className='';m.textContent='';b.disabled=true;b.textContent='Sending...';
+  try{
+    const d=await postJson('/api/forgot',{action:'request'});
+    $('#fgInfo').textContent='A code was sent to '+d.sentTo+'. It works for '+d.minutes+' minutes.';
+    $('#fgStep2').hidden=false;b.textContent='Send a new code';$('#fgCode').focus();
+  }catch(err){m.textContent=err.message;b.textContent='Send reset code'}
+  finally{b.disabled=false}
+};
+$('#fgForm').onsubmit=async e=>{
+  e.preventDefault();const m=$('#fgMsg');m.className='';m.textContent='';
+  if($('#fgPass').value!==$('#fgPass2').value){m.textContent='The two passwords are not the same.';return}
+  const b=$('#fgSave');b.disabled=true;
+  try{
+    await postJson('/api/forgot',{action:'reset',code:$('#fgCode').value.trim(),newPassword:$('#fgPass').value});
+    ['#fgCode','#fgPass','#fgPass2'].forEach(i=>$(i).value='');
+    showLogin(false,'Password changed. Sign in with the new password.');$('#lgPass').focus();
+  }catch(err){m.textContent=err.message}
+  finally{b.disabled=false}
 };
 if(getToken())startApp();else{$('#login').hidden=false;$('#lgUser').focus()}
 </script>

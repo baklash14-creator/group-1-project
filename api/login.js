@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
   let body = req.body;
   try { if (typeof body === 'string') body = JSON.parse(body || '{}'); } catch (e) { body = {}; }
   body = body || {};
-  const r = checkLogin(String(body.username || ''), String(body.password || ''));
+  const r = await checkLogin(String(body.username || ''), String(body.password || ''));
   if (!r.configured) {
     return res.status(500).json({ error: 'Login is not set up yet. Add ADMIN_PASSWORD (and optionally ADMIN_USERNAME) in the Vercel environment variables, then redeploy.' });
   }

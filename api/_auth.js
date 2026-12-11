@@ -4,6 +4,7 @@
 //   ADMIN_PASSWORD  the one password (default: 2010). Set your own in Vercel to override the default.
 //   AUTH_SECRET     optional long random text used to sign login tokens (falls back to ADMIN_PASSWORD)
 const crypto = require('crypto');
+const { pool, authTables } = require('./_db');
 
 const TOKEN_HOURS = 12;
 const DEFAULT_USER = 'BAKARR';
@@ -17,12 +18,37 @@ function same(a, b) {
   return crypto.timingSafeEqual(digest(a), digest(b));
 }
 
-function checkLogin(username, password) {
+function hashPassword(password, salt) {
+  salt = salt || crypto.randomBytes(16).toString('hex');
+  return { salt, hash: crypto.scryptSync(String(password), salt, 32).toString('hex') };
+}
+
+function passwordMatches(password, stored) {
+  const h = crypto.scryptSync(String(password), stored.salt, 32);
+  const want = Buffer.from(stored.hash, 'hex');
+  return h.length === want.length && crypto.timingSafeEqual(h, want);
+}
+
+// A password chosen through "Forgot password" is kept (hashed) in the database and replaces the default / Vercel password.
+async function storedPassword() {
+  if (!pool) return null;
+  try {
+    await authTables();
+    const r = await pool.query('SELECT salt, hash FROM admin_auth WHERE id = 1');
+    return r.rows[0] || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function checkLogin(username, password) {
   const user = process.env.ADMIN_USERNAME || DEFAULT_USER;
-  const pass = process.env.ADMIN_PASSWORD || DEFAULT_PASS;
+  const stored = await storedPassword();
   // Evaluate both so the time taken does not reveal which one was wrong. The username ignores capital letters.
   const okUser = same(String(username || '').trim().toLowerCase(), user.toLowerCase());
-  const okPass = same(password || '', pass);
+  const okPass = stored
+    ? passwordMatches(password || '', stored)
+    : same(password || '', process.env.ADMIN_PASSWORD || DEFAULT_PASS);
   return { configured: true, ok: okUser && okPass };
 }
 
@@ -47,4 +73,4 @@ function verifyRequest(req) {
   }
 }
 
-module.exports = { checkLogin, makeToken, verifyRequest, TOKEN_HOURS };
+module.exports = { checkLogin, makeToken, verifyRequest, hashPassword, TOKEN_HOURS };
