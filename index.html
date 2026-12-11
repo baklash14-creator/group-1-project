@@ -36,6 +36,14 @@
   --ok:#3ccf7a;--ok-soft:#10301f;--warn:#f0a23a;--warn-soft:#3a280c;--bad:#ff6b5e;--bad-soft:#3d1512;--idle:#93a1b8;--idle-soft:#1a283d;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);color-scheme:dark}
 *{box-sizing:border-box}
+body.locked .shell{display:none}
+#login{min-height:100vh;display:grid;place-items:center;padding:20px}
+#login[hidden]{display:none}
+#login .card{width:min(100%,400px);display:grid;gap:14px}
+#login .brand-row{display:flex;align-items:center;gap:12px}
+#login .mk{width:44px;height:44px;border-radius:12px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800}
+#login label{display:grid;gap:6px;font-weight:600;font-size:13px}
+#lgMsg{color:var(--bad);font-size:13px;min-height:18px;margin:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body)}
 h1,h2,h3{font-family:var(--font-display);letter-spacing:-.01em;text-wrap:balance;margin:0}
 a{color:inherit}
@@ -220,7 +228,17 @@ dialog::backdrop{background:rgba(6,13,23,.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
+<body class="locked">
+
+<div id="login" hidden>
+  <form class="card" id="lgForm" autocomplete="on">
+    <div class="brand-row"><div class="mk">ST</div><div><h2 style="font-size:20px">Smart Technology Limited</h2><div class="muted small">ICT asset desk &middot; administrator sign in</div></div></div>
+    <label>Username<input id="lgUser" name="username" autocomplete="username" required autofocus></label>
+    <label>Password<input id="lgPass" name="password" type="password" autocomplete="current-password" required></label>
+    <p id="lgMsg" role="alert"></p>
+    <button class="btn" id="lgBtn" type="submit">Sign in</button>
+  </form>
+</div>
 
 <div class="shell">
   <aside class="side">
@@ -233,6 +251,7 @@ dialog::backdrop{background:rgba(6,13,23,.6)}
       <span id="sync" title="Where the data is saved">Database: connecting…</span>
       <button type="button" id="theme">Switch light / dark</button>
       <button type="button" class="lnk" id="reset">Reset sample data</button>
+      <button type="button" id="logout">Sign out</button>
     </div>
   </aside>
   <main>
@@ -391,6 +410,11 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}pushR
 
 /* ---------- PostgreSQL database (Neon on Vercel) via /api/data ---------- */
 const API='/api/data';
+/* ---------- single administrator login ---------- */
+const TK='stl_token';
+const getToken=()=>{try{return sessionStorage.getItem(TK)||''}catch(e){return ''}};
+const authHeader=()=>({Authorization:'Bearer '+getToken()});
+function logout(){try{sessionStorage.removeItem(TK)}catch(e){}location.reload()}
 let lastSent='',pushTimer=null,remoteReady=false;
 const dataOnly=()=>JSON.stringify({assets:DB.assets,users:DB.users,maint:DB.maint,log:DB.log});
 function setSync(ok,msg){const s=$('#sync');if(s){s.textContent=msg||(ok?'Database: connected (PostgreSQL)':'Database offline: saved in this browser');s.style.color=ok?'var(--ok)':'var(--warn)'}}
@@ -399,14 +423,15 @@ function pushRemote(){
   clearTimeout(pushTimer);
   pushTimer=setTimeout(async()=>{
     const body=dataOnly();if(body===lastSent)return;
-    try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body});
+    try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',...authHeader()},body});
+      if(r.status===401){logout();return}
       if(!r.ok)throw new Error(r.status);lastSent=body;setSync(true,'Database: saved '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}
     catch(e){setSync(false)}
   },300);
 }
 async function loadRemote(){
   try{
-    const r=await fetch(API,{cache:'no-store'});if(!r.ok)throw new Error(r.status);
+    const r=await fetch(API,{cache:'no-store',headers:authHeader()});if(r.status===401){logout();return}if(!r.ok)throw new Error(r.status);
     const d=await r.json();remoteReady=true;
     if(d.assets&&d.assets.length){
       DB.assets=d.assets;DB.users=d.users;DB.maint=d.maint;DB.log=d.log;lastSent=dataOnly();
@@ -806,9 +831,25 @@ function render(){
   $('#view').innerHTML=V[v](id);
   if(v==='assets')assetOut();if(v==='maintenance')maintRows();
 }
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
-load();render();loadRemote();
-if(DB.settings.ejsAuto&&DB.settings.ejsLast!==iso(new Date()))sendReminder({auto:true});
+window.addEventListener('hashchange',()=>{if(DB){render();window.scrollTo(0,0)}});
+function startApp(){
+  $('#login').hidden=true;document.body.classList.remove('locked');
+  load();render();loadRemote();
+  if(DB.settings.ejsAuto&&DB.settings.ejsLast!==iso(new Date()))sendReminder({auto:true});
+}
+$('#logout').onclick=logout;
+$('#lgForm').onsubmit=async e=>{
+  e.preventDefault();const msg=$('#lgMsg'),btn=$('#lgBtn');msg.textContent='';btn.disabled=true;btn.textContent='Signing in...';
+  try{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('#lgUser').value.trim(),password:$('#lgPass').value})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error||'Could not sign in. Please try again.');
+    try{sessionStorage.setItem(TK,d.token)}catch(x){}
+    $('#lgPass').value='';startApp();
+  }catch(err){msg.textContent=err.message}
+  finally{btn.disabled=false;btn.textContent='Sign in'}
+};
+if(getToken())startApp();else{$('#login').hidden=false;$('#lgUser').focus()}
 </script>
 </body>
 </html>

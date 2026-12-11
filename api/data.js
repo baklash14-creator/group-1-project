@@ -2,6 +2,7 @@
 // GET  /api/data  -> { assets, users, maint, log }
 // POST /api/data  -> saves the whole data set in one transaction
 const { Pool } = require('pg');
+const { verifyRequest } = require('./_auth');
 
 const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 const pool = connectionString
@@ -132,6 +133,7 @@ async function saveAll(client, data) {
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  if (!verifyRequest(req)) return res.status(401).json({ error: 'Please sign in.' });
   if (!pool) return res.status(500).json({ error: 'DATABASE_URL is not set on this deployment.' });
   let client;
   try {
