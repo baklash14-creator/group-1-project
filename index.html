@@ -227,14 +227,10 @@ dialog::backdrop{background:rgba(6,13,23,.6)}
     <div class="flag" aria-hidden="true"></div>
     <div class="brand"><div class="mk">ST</div><div><b>Smart Technology Limited</b><small>ICT asset desk</small></div></div>
     <nav id="nav" aria-label="Main"></nav>
-    <div class="sideoot">
-      <span>DIT2105 Computer Support System<br>GROUP MEMBERS · Abu Bakarr Kamara</span>
-       2 · Unisa kargbo</span>
-       3 · Ibrahim sumaray</span>
-       4 · salieu babah sesay</span>
-       5 · sembu fonah</span>
-       6 · khadija Kamara</span>
-      
+    <div class="side-foot">
+      <span>DIT2105 Computer Support System</span>
+      <span><b>Group members</b><br>1 · Abu Bakarr Kamara<br>2 · Unisa Kargbo<br>3 · Ibrahim Sumaray<br>4 · Salieu Babah Sesay<br>5 · Sembu Fonah<br>6 · Khadija Kamara</span>
+      <span id="sync" title="Where the data is saved">Database: connecting…</span>
       <button type="button" id="theme">Switch light / dark</button>
       <button type="button" class="lnk" id="reset">Reset sample data</button>
     </div>
@@ -373,7 +369,34 @@ function seed(){
 }
 let DB;
 function load(){try{DB=JSON.parse(localStorage.getItem(KEY))}catch(e){DB=null}if(!DB||!DB.assets||!DB.log)DB=seed();if(!DB.settings)DB.settings={name:'',email:'',student:'',studentId:'',tests:{}};if(!DB.settings.tests)DB.settings.tests={};}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}pushRemote()}
+
+/* ---------- PostgreSQL database (Neon on Vercel) via /api/data ---------- */
+const API='/api/data';
+let lastSent='',pushTimer=null,remoteReady=false;
+const dataOnly=()=>JSON.stringify({assets:DB.assets,users:DB.users,maint:DB.maint,log:DB.log});
+function setSync(ok,msg){const s=$('#sync');if(s){s.textContent=msg||(ok?'Database: connected (PostgreSQL)':'Database offline: saved in this browser');s.style.color=ok?'var(--ok)':'var(--warn)'}}
+function pushRemote(){
+  if(!remoteReady)return;
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(async()=>{
+    const body=dataOnly();if(body===lastSent)return;
+    try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body});
+      if(!r.ok)throw new Error(r.status);lastSent=body;setSync(true,'Database: saved '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}
+    catch(e){setSync(false)}
+  },300);
+}
+async function loadRemote(){
+  try{
+    const r=await fetch(API,{cache:'no-store'});if(!r.ok)throw new Error(r.status);
+    const d=await r.json();remoteReady=true;
+    if(d.assets&&d.assets.length){
+      DB.assets=d.assets;DB.users=d.users;DB.maint=d.maint;DB.log=d.log;lastSent=dataOnly();
+      try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}
+      render();setSync(true);
+    }else{setSync(true);pushRemote()}
+  }catch(e){setSync(false)}
+}
 function logIt(msg){DB.log.unshift({t:new Date().toISOString(),msg});DB.log=DB.log.slice(0,60)}
 const user=id=>DB.users.find(u=>u.id===id);
 const asset=id=>DB.assets.find(a=>a.id===id);
@@ -758,7 +781,7 @@ function render(){
   if(v==='assets')assetOut();if(v==='maintenance')maintRows();
 }
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
-load();render();
+load();render();loadRemote();
 if(DB.settings.ejsAuto&&DB.settings.ejsLast!==iso(new Date()))sendReminder({auto:true});
 </script>
 </body>

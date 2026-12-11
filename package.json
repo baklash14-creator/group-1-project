@@ -1,0 +1,8 @@
+{
+  "name": "smart-tech-asset-desk",
+  "private": true,
+  "description": "Smart Technology Limited ICT asset desk with a Neon PostgreSQL database",
+  "dependencies": {
+    "pg": "^8.11.3"
+  }
+}
